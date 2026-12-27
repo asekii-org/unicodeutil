@@ -61,6 +61,23 @@ module UnicodeUtil
       from
     end
 
+    # Returns the end of the run of ASCII letters from *from*.
+    def self.letters_end(text : String, from : Int32) : Int32
+      bytes = text.to_unsafe
+      size = text.bytesize
+      while size &- from >= 8
+        word = load(bytes + from)
+        matches = in_range(word | 0x2020_2020_2020_2020_u64, 0x61, 0x7A)
+        stops = ~(matches & ~word) & HIGH_BITS
+        return from &+ (stops.trailing_zeros_count.to_i32! >> 3) unless stops == 0
+        from &+= 8
+      end
+      while from < size && 0x61 <= (bytes[from] | 0x20) <= 0x7A
+        from &+= 1
+      end
+      from
+    end
+
     # Returns the end of the run of spaces from *from*.
     def self.space_end(text : String, from : Int32) : Int32
       bytes = text.to_unsafe

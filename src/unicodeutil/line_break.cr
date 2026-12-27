@@ -20,10 +20,10 @@ module UnicodeUtil
   # One character as the line break rules see it: its class after LB1 and the
   # CSS tailoring, and after LB10 for a mark that has no base.
   private struct LineToken
-    getter char : Char
+    getter code : UInt32
     getter line_class : LineBreakClass
 
-    def initialize(@char : Char, @properties : Properties, @line_class : LineBreakClass, @lone_mark : Bool = false)
+    def initialize(@code : UInt32, @properties : Properties, @line_class : LineBreakClass, @lone_mark : Bool = false)
     end
 
     # Whether a character of class ComplexContext is a mark (LB1).
@@ -34,7 +34,7 @@ module UnicodeUtil
 
     # LB10: a mark without a base acts as *line_class*.
     def as_lone_mark(line_class : LineBreakClass) : LineToken
-      LineToken.new(@char, @properties, line_class, true)
+      LineToken.new(@code, @properties, line_class, true)
     end
 
     def is?(set : LB) : Bool
@@ -73,7 +73,7 @@ module UnicodeUtil
     end
 
     def dotted_circle? : Bool
-      @char == '\u{25CC}'
+      @code == 0x25CC
     end
 
     # The bases of LB30b.
@@ -112,7 +112,7 @@ module UnicodeUtil
   # and gives the start-of-text rules their context.
   private struct LineCursor
     @position : Int32 = 0
-    @previous : LineToken = LineToken.new('\n', UnicodeUtil.properties('\n'), :mandatory_break)
+    @previous : LineToken = LineToken.new(0x0A_u32, UnicodeUtil.properties('\n'), :mandatory_break)
     # Whether the token before `@previous` is East Asian.
     @before_east_asian : Bool = false
     @after_zwj : Bool = false
@@ -135,11 +135,24 @@ module UnicodeUtil
     def next : Int32?
       return if @position == CURSOR_DONE
       size = @text.bytesize
-      reader = Char::Reader.new(@text, @position)
-      while (at = reader.pos.to_i32!) < size
-        after = at &+ reader.current_char_width.to_i32!
-        token = classify(reader.current_char)
-        if token.mark? && !@previous.barrier?
+      at = @position
+      while at < size
+        code, width = Text.decode(@text, at)
+        after = at &+ width
+        token = classify(code)
+        if token.line_class.alphabetic? && @previous.line_class.alphabetic?
+          # LB28. A letter leaves no rule state behind, so only the last two
+          # letters of a run matter.
+          @before_east_asian = @previous.east_asian?
+          @after_zwj = false
+          @previous = token
+          run_end = Text.letters_end(@text, after)
+          if run_end > after
+            @before_east_asian = run_end &- after == 1 && token.east_asian?
+            @previous = classify(@text.to_unsafe[run_end &- 1].to_u32!)
+            after = run_end
+          end
+        elsif token.mark? && !@previous.barrier?
           @after_zwj = token.zwj?
         else
           token = token.as_lone_mark(letter_class) if token.mark?
@@ -150,7 +163,7 @@ module UnicodeUtil
             return at
           end
         end
-        reader.next_char
+        at = after
       end
       @position = CURSOR_DONE
       size
@@ -161,8 +174,8 @@ module UnicodeUtil
     end
 
     # LB1 with the class changes of the CSS options.
-    private def classify(char : Char) : LineToken
-      properties = UnicodeUtil.properties(char)
+    private def classify(code : UInt32) : LineToken
+      properties = Properties.new(Lookup.packed(code))
       raw = properties.line_break_class
       resolved =
         case raw
@@ -177,20 +190,26 @@ module UnicodeUtil
         else
           raw
         end
-      LineToken.new(char, properties, resolved)
+      LineToken.new(code, properties, resolved)
     end
 
     # Makes *token* the previous token and updates the rule state.
     private def push(token : LineToken) : Nil
       previous = @previous
-      hyphen = token.is?(LB[HY, HH])
-      @opening_quote = token.initial_quote? && previous.is?(LB[BK, CR, LF, NL, OP, QU, GL, SP, ZW])
-      @word_initial_hyphen = hyphen && previous.is?(LB[BK, CR, LF, NL, SP, ZW, CB, GL])
-      @hebrew_hyphen = hyphen && previous.is?(LB[HL])
-      @aksara_virama = token.is?(LB[VI]) && previous.aksara?
-      @flag_open = token.is?(LB[RI]) && !@flag_open
-      @numeric_run = numeric_run_after(token)
-      @space_run = space_run_after(token) unless token.is?(LB[SP])
+      if token.is?(LB[QU, HY, HH, VI, RI, NU, SY, IS, CL, CP, OP, B2, ZW])
+        hyphen = token.is?(LB[HY, HH])
+        @opening_quote = token.initial_quote? && previous.is?(LB[BK, CR, LF, NL, OP, QU, GL, SP, ZW])
+        @word_initial_hyphen = hyphen && previous.is?(LB[BK, CR, LF, NL, SP, ZW, CB, GL])
+        @hebrew_hyphen = hyphen && previous.is?(LB[HL])
+        @aksara_virama = token.is?(LB[VI]) && previous.aksara?
+        @flag_open = token.is?(LB[RI]) && !@flag_open
+        @numeric_run = numeric_run_after(token)
+        @space_run = space_run_after(token)
+      else
+        @opening_quote = @word_initial_hyphen = @hebrew_hyphen = @aksara_virama = @flag_open = false
+        @numeric_run = NumericRun::None
+        @space_run = SpaceRun::None unless token.is?(LB[SP])
+      end
       @before_east_asian = previous.east_asian?
       @after_zwj = token.zwj?
       @previous = token
@@ -322,13 +341,13 @@ module UnicodeUtil
     # rules forbid. Rules that the level leaves alone still forbid it.
     private def relaxed_break?(right : LineToken, after : Int32) : Bool
       left = @previous
-      nonstarter = right.is?(LB[NS]) && relaxed_nonstarter?(right.char)
+      nonstarter = right.is?(LB[NS]) && relaxed_nonstarter?(right.code)
       hyphen = inseparable = exclamation = affix = false
       if @strictness.loose?
-        hyphen = left.is?(LB[ID]) && right.char.in?('\u{2010}', '\u{2013}')
+        hyphen = left.is?(LB[ID]) && right.code.in?(0x2010, 0x2013)
         inseparable = left.is?(LB[IN]) && right.is?(LB[IN])
         if @ja_zh
-          exclamation = right.is?(LB[EX]) && right.char.in?('\u{FF01}', '\u{FF1F}')
+          exclamation = right.is?(LB[EX]) && right.code.in?(0xFF01, 0xFF1F)
           affix = relaxed_postfix?(right) || relaxed_prefix?(left)
         end
       end
@@ -352,13 +371,13 @@ module UnicodeUtil
       !right.is?(LB[IN]) || inseparable
     end
 
-    private def relaxed_nonstarter?(char : Char) : Bool
-      case char
-      when '\u{301C}', '\u{30A0}'
+    private def relaxed_nonstarter?(code : UInt32) : Bool
+      case code
+      when 0x301C, 0x30A0
         @ja_zh
-      when '\u{3005}', '\u{303B}', '\u{309D}', '\u{309E}', '\u{30FD}', '\u{30FE}'
+      when 0x3005, 0x303B, 0x309D, 0x309E, 0x30FD, 0x30FE
         @strictness.loose?
-      when '\u{30FB}', '\u{FF1A}', '\u{FF1B}', '\u{FF65}', '\u{203C}', '\u{2047}'..'\u{2049}'
+      when 0x30FB, 0xFF1A, 0xFF1B, 0xFF65, 0x203C, 0x2047..0x2049
         @strictness.loose? && @ja_zh
       else
         false
@@ -367,23 +386,24 @@ module UnicodeUtil
 
     private def relaxed_postfix?(token : LineToken) : Bool
       return false unless token.is?(LB[PO])
-      token.east_asian? || token.char.in?('\u{B0}', '\u{2030}', '\u{2032}', '\u{2033}', '\u{2035}', '\u{2103}', '\u{2109}')
+      token.east_asian? || token.code.in?(0x00B0, 0x2030, 0x2032, 0x2033, 0x2035, 0x2103, 0x2109)
     end
 
     private def relaxed_prefix?(token : LineToken) : Bool
       return false unless token.is?(LB[PR])
-      token.east_asian? || token.char.in?('\u{A4}', '\u{B1}', '\u{20AC}', '\u{2116}')
+      token.east_asian? || token.code.in?(0x00A4, 0x00B1, 0x20AC, 0x2116)
     end
 
     # Returns the first token at or after *from* that is not a mark, with the
     # offset behind it. Lookahead starts behind a token that carries marks.
     private def peek(from : Int32) : {LineToken, Int32}?
       size = @text.bytesize
-      reader = Char::Reader.new(@text, from)
-      while (at = reader.pos.to_i32!) < size
-        token = classify(reader.current_char)
-        return {token, at &+ reader.current_char_width.to_i32!} unless token.mark?
-        reader.next_char
+      at = from
+      while at < size
+        code, width = Text.decode(@text, at)
+        at &+= width
+        token = classify(code)
+        return {token, at} unless token.mark?
       end
     end
 
