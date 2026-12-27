@@ -11,7 +11,6 @@ module UnicodeUtil
     @linked : Bool
 
     # Starts a cluster at a character with *properties*.
-    @[AlwaysInline]
     def initialize(properties : Properties)
       @previous = properties.grapheme_cluster_break
       @odd_indicators = @previous.regional_indicator?
@@ -20,7 +19,6 @@ module UnicodeUtil
     end
 
     # Starts before any character: whatever comes next begins a cluster.
-    @[AlwaysInline]
     def initialize
       @previous = GraphemeClusterBreak::Control
       @odd_indicators = false
@@ -29,20 +27,17 @@ module UnicodeUtil
     end
 
     # Starts a cluster at a `Properties#plain?` character.
-    @[AlwaysInline]
     def self.plain : self
       new(Properties.new(0_u64))
     end
 
     # Returns `true` if the last character is a Prepend, which joins what follows.
-    @[AlwaysInline]
     def after_prepend? : Bool
       @previous.prepend?
     end
 
     # Returns `true` if the cluster ends before the character with
     # *properties*, else adds that character.
-    @[AlwaysInline]
     def break?(properties : Properties) : Bool
       following = properties.grapheme_cluster_break
       return true unless joins?(following, properties)
@@ -67,7 +62,6 @@ module UnicodeUtil
       false
     end
 
-    @[AlwaysInline]
     private def joins?(following : GraphemeClusterBreak, properties : Properties) : Bool
       case @previous
       when .cr?            then return following.lf?
