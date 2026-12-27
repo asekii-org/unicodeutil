@@ -12,12 +12,14 @@ require "./unicodeutil/word"
 require "./unicodeutil/line_break"
 require "./unicodeutil/canonical"
 require "./unicodeutil/normalization"
+require "./unicodeutil/cells"
 
-# Provides Unicode 18.0.0 character properties, normalization and text segmentation.
+# Provides Unicode 18.0.0 character properties, normalization, text segmentation and
+# terminal cell widths.
 #
 # Every position is a byte offset into a UTF-8 `String`. A byte that is not
 # part of valid UTF-8 counts as one U+FFFD character of width 1, so all
-# functions accept any string.
+# functions accept any string. `Cells` counts invalid UTF-8 differently.
 #
 # ```
 # UnicodeUtil.script('я')                           # => UnicodeUtil::Script::Cyrillic

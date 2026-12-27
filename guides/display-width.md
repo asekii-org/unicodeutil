@@ -36,3 +36,6 @@ truncate_columns("日本語", 5) # => "日本"
 Expand tabs and remove ANSI escape sequences before measuring: only the escape
 character itself counts 0, the rest of the sequence counts as text. Terminals
 differ on some emoji, so the result can be off by a column there.
+
+To match a terminal's own placement, with escape sequences skipped, use
+[`UnicodeUtil::Cells`](terminal-cells.md).

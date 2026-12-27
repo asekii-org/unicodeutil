@@ -18,6 +18,24 @@ module UnicodeUtil
       @linked = properties.indic_conjunct_break.linker?
     end
 
+    # Starts before any character: whatever comes next begins a cluster.
+    def initialize
+      @previous = GraphemeClusterBreak::Control
+      @odd_indicators = false
+      @pictograph = Pictograph::None
+      @linked = false
+    end
+
+    # Starts a cluster at a `Properties#plain?` character.
+    def self.plain : self
+      new(Properties.new(0_u64))
+    end
+
+    # Returns `true` if the last character is a Prepend, which joins what follows.
+    def after_prepend? : Bool
+      @previous.prepend?
+    end
+
     # Returns `true` if the cluster ends before the character with
     # *properties*, else adds that character.
     def break?(properties : Properties) : Bool

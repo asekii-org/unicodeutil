@@ -28,6 +28,12 @@ CJK_BMP_START = 0xF900
 CJK_BMP_END = 0xFAD9
 CJK_SUPP_START = 0x2F800
 CJK_SUPP_END = 0x2FA1D
+SKIN_TONES = range(0x1F3FB, 0x1F400)
+# Wide even where unassigned.
+CELL_WIDE_RANGES = [(0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF), (0x20000, 0x2FFFD), (0x30000, 0x3FFFD)]
+CELL_ZERO, CELL_ONE, CELL_TWO, CELL_AMBIGUOUS = range(4)
+# Bit of `Properties#invalid?` in the packed value.
+INVALID_BIT = 1 << 59
 
 # (ordinal, member name, iso15924, ucd_long_name)
 SCRIPTS = [
@@ -491,22 +497,17 @@ def load_ucd(ucd_dir: Path) -> dict:
             for cp in range(lo, min(hi, NUM_CP - 1) + 1):
                 flags[cp] |= bit
 
-    prop_list = resolve_ucd_file(ucd_dir, "PropList.txt", required=False)
-    if prop_list is not None:
-        for lo, hi, flds in iter_ucd_lines(prop_list):
-            if flds[0] == "Variation_Selector":
-                for cp in range(lo, min(hi, NUM_CP - 1) + 1):
-                    flags[cp] |= 1 << 5
-            elif flds[0] == "Regional_Indicator":
-                for cp in range(lo, min(hi, NUM_CP - 1) + 1):
-                    flags[cp] |= 1 << 6
-    else:
-        # Unicode invariant fallback when PropList.txt is absent.
-        for lo, hi in [(0x180B, 0x180D), (0x180F, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF)]:
-            for cp in range(lo, hi + 1):
-                flags[cp] |= 1 << 5
-        for cp in range(0x1F1E6, 0x1F200):
-            flags[cp] |= 1 << 6
+    ignorable = bytearray(NUM_CP)
+    for lo, hi, flds in iter_ucd_lines(resolve_ucd_file(ucd_dir, "PropList.txt")):
+        if flds[0] == "Other_Default_Ignorable_Code_Point":
+            fill_range(ignorable, lo, hi, 1)
+        elif flds[0] in ("Variation_Selector", "Regional_Indicator"):
+            bit = 1 << 5 if flds[0] == "Variation_Selector" else 1 << 6
+            for cp in range(lo, min(hi, NUM_CP - 1) + 1):
+                flags[cp] |= bit
+
+    emoji_base, emoji_wide = read_emoji_sequences(
+        resolve_ucd_file(ucd_dir, "emoji/emoji-sequences.txt", "emoji-sequences.txt"))
 
     id_bits = {"XID_Start": 1 << 0, "XID_Continue": 1 << 1, "ID_Start": 1 << 2, "ID_Continue": 1 << 3}
     for lo, hi, flds in iter_ucd_lines(resolve_ucd_file(ucd_dir, "DerivedCoreProperties.txt")):
@@ -554,9 +555,66 @@ def load_ucd(ucd_dir: Path) -> dict:
 
     return dict(
         nfc_unstable=nfc_unstable,
+        ignorable=ignorable, emoji_base=emoji_base, emoji_wide=emoji_wide,
         script=script, gc=gc, eaw=eaw, bidi=bidi, incb=incb, mirrored=mirrored,
         gcb=gcb, wb=wb, lb=lb, ccc=ccc, flags=flags, id_flags=id_flags,
         scx=scx, bmg=bmg, pbt=pbt, decomps=decomps, excl=excl,
+    )
+
+
+def read_emoji_sequences(path: Path) -> tuple[set[int], set[int]]:
+    """Characters that a variation selector can restyle, and those two cells wide."""
+    base: set[int] = set()
+    wide: set[int] = set()
+    with path.open("r", encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            points, kind = [f.strip() for f in line.split(";")[:2]]
+            if ".." in points:
+                lo, hi = (int(x, 16) for x in points.split(".."))
+                sequences = [[cp] for cp in range(lo, hi + 1)]
+            else:
+                sequences = [[int(x, 16) for x in points.split()]]
+            for seq in sequences:
+                if kind == "Basic_Emoji":
+                    base.add(seq[0])
+                    if len(seq) == 1:
+                        wide.add(seq[0])
+                elif kind == "Emoji_Keycap_Sequence":
+                    base.add(seq[0])
+                elif kind == "RGI_Emoji_Flag_Sequence":
+                    base.update(seq)
+                    wide.update(seq)
+                elif kind in ("RGI_Emoji_Tag_Sequence", "RGI_Emoji_Modifier_Sequence"):
+                    base.add(seq[0])
+                    wide.add(seq[0])
+    return base, wide
+
+
+def cell_class(d: dict, cp: int) -> int:
+    """Cells that a character takes when it starts a terminal cell cluster."""
+    eaw = d["eaw"][cp]
+    ambiguous = eaw == prop_id(EAW_MAP, "A")
+    if (
+        d["flags"][cp] & (1 << 6)
+        or eaw in (prop_id(EAW_MAP, "W"), prop_id(EAW_MAP, "F"))
+        or cp in d["emoji_wide"]
+        or not ambiguous and any(lo <= cp <= hi for lo, hi in CELL_WIDE_RANGES)
+    ):
+        return CELL_TWO
+    zero = [prop_id(GC_MAP, x) for x in ("Mn", "Mc", "Me", "Cf")]
+    if cp == 0 or d["gc"][cp] in zero or d["ignorable"][cp] or cp in SKIN_TONES:
+        return CELL_ZERO
+    return CELL_AMBIGUOUS if ambiguous else CELL_ONE
+
+
+def invalid(d: dict, cp: int) -> bool:
+    return (
+        d["gc"][cp] in (prop_id(GC_MAP, "Cc"), prop_id(GC_MAP, "Cs"))
+        or cp & 0xFFFE == 0xFFFE
+        or 0xFDD0 <= cp <= 0xFDEF
     )
 
 
@@ -581,7 +639,9 @@ def pack_derived(d: dict, cp: int) -> int:
     """Bits 51 and up, which only the library itself reads.
 
     51-52 columns, 53 plain (never joins another plain character into a cluster),
-    54 unchanged by NFC unless a mark or jamo follows, 55 unchanged by NFD.
+    54 unchanged by NFC unless a mark or jamo follows, 55 unchanged by NFD,
+    56-57 cell class, 58 base of an emoji variation sequence, 59 no cell of its own
+    (control, surrogate or noncharacter).
     """
     starter = d["ccc"][cp] == 0
     decomposes = cp in d["decomps"] or 0xAC00 <= cp <= 0xD7A3
@@ -595,6 +655,9 @@ def pack_derived(d: dict, cp: int) -> int:
         | (plain << 2)
         | ((starter and not d["nfc_unstable"][cp]) << 3)
         | ((starter and not decomposes) << 4)
+        | (cell_class(d, cp) << 5)
+        | ((cp in d["emoji_base"]) << 7)
+        | (invalid(d, cp) << 8)
     )
 
 
@@ -849,7 +912,7 @@ def generate_files(d: dict) -> tuple[dict[str, str], dict[str, int]]:
         out = []
         for base in range(lo, hi, BLOCK_SIZE):
             out.append(tuple(
-                intern(unassigned if 0xD800 <= base + k <= 0xDFFF else pack_char_props(d, base + k))
+                intern(unassigned | INVALID_BIT if 0xD800 <= base + k <= 0xDFFF else pack_char_props(d, base + k))
                 for k in range(BLOCK_SIZE)
             ))
         return out
