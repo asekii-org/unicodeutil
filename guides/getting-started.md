@@ -66,5 +66,5 @@ UnicodeUtil.to_nfc(broken).to_slice == broken.to_slice # => true
 Normalization keeps such bytes as they are, and nothing composes or reorders
 across them.
 
-[`Cells`](terminal-cells.md) is the exception: it counts one U+FFFD per
-ill-formed sequence, as terminals do.
+[`Cells`](terminal-cells.md) counts differently: one U+FFFD per ill-formed
+sequence, not per byte, as terminals do.
