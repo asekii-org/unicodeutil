@@ -124,8 +124,13 @@ module UnicodeUtil::Cells
         open(Kind::Orphan, 0)
         return Step::Start
       end
-      boundary = @segment.break?(props)
-      @segment = GraphemeState.new(props) if boundary
+      if props.plain?
+        boundary = !@segment.after_prepend?
+        @segment = GraphemeState.plain
+      else
+        boundary = @segment.break?(props)
+        @segment = GraphemeState.new(props) if boundary
+      end
       boundary ||= !@policy.graphemes?
       width = @policy.cells(props)
       if @kind.cell?
