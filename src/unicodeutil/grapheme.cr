@@ -8,14 +8,14 @@ module UnicodeUtil
     end
 
     @pictograph : Pictograph
-    @conjunct : IndicConjunctBreak
+    @linked : Bool
 
     # Starts a cluster at a character with *properties*.
     def initialize(properties : Properties)
       @previous = properties.grapheme_cluster_break
       @odd_indicators = @previous.regional_indicator?
       @pictograph = properties.extended_pictographic? ? Pictograph::Seen : Pictograph::None
-      @conjunct = properties.indic_conjunct_break.consonant? ? IndicConjunctBreak::Consonant : IndicConjunctBreak::None
+      @linked = properties.indic_conjunct_break.linker?
     end
 
     # Returns `true` if the cluster ends before the character with
@@ -36,10 +36,9 @@ module UnicodeUtil
           Pictograph::None
         end
       case properties.indic_conjunct_break
-      in .consonant? then @conjunct = :consonant
-      in .linker?    then @conjunct = :linker unless @conjunct.none?
+      in .linker? then @linked = true
       in .extend?
-      in .none? then @conjunct = :none
+      in .consonant?, .none? then @linked = false
       end
       @previous = following
       false
@@ -57,7 +56,7 @@ module UnicodeUtil
         return true if following.regional_indicator? && @odd_indicators
       end
       return true if following.extend? || following.zwj? || following.spacing_mark?
-      return true if @conjunct.linker? && properties.indic_conjunct_break.consonant?
+      return true if @linked && properties.indic_conjunct_break.consonant?
       @pictograph.seen_zwj? && properties.extended_pictographic?
     end
   end
@@ -152,9 +151,12 @@ module UnicodeUtil
         end
       when .other?
         case before
-        when .other?, .lv?, .lvt?, .v?, .t? then true
-        when .extend?, .spacing_mark?       then !right.indic_conjunct_break.consonant?
-        else                                     false
+        when .other?
+          # Some linkers have no grapheme break class of their own.
+          !(left.indic_conjunct_break.linker? && right.indic_conjunct_break.consonant?)
+        when .lv?, .lvt?, .v?, .t?    then true
+        when .extend?, .spacing_mark? then !right.indic_conjunct_break.consonant?
+        else                               false
         end
       else
         false

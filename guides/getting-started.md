@@ -1,12 +1,12 @@
 # Getting started
 
-`UnicodeUtil` provides Unicode 17.0.0 character properties, text
+`UnicodeUtil` provides Unicode 18.0.0 character properties, text
 segmentation, terminal column widths and normalization.
 
 ```crystal
 require "unicodeutil"
 
-UnicodeUtil::UNICODE_VERSION                                # => "17.0.0"
+UnicodeUtil::UNICODE_VERSION                                # => "18.0.0"
 UnicodeUtil.each_grapheme("e\u0301a").map(&.to_s).to_a.size # => 2
 ```
 

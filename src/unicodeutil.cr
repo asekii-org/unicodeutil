@@ -13,7 +13,7 @@ require "./unicodeutil/line_break"
 require "./unicodeutil/canonical"
 require "./unicodeutil/normalization"
 
-# Provides Unicode 17.0.0 character properties, normalization and text segmentation.
+# Provides Unicode 18.0.0 character properties, normalization and text segmentation.
 #
 # Every position is a byte offset into a UTF-8 `String`. A byte that is not
 # part of valid UTF-8 counts as one U+FFFD character of width 1, so all
@@ -29,5 +29,5 @@ module UnicodeUtil
   VERSION = {{ `shards version "#{__DIR__}"`.chomp.stringify }}
 
   # Version of the Unicode Standard that the data comes from.
-  UNICODE_VERSION = "17.0.0"
+  UNICODE_VERSION = "18.0.0"
 end

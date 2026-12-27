@@ -336,7 +336,7 @@ module UnicodeUtil
 
       after_space = left.is?(LB[SP])
       return false if left.is?(LB[GL])
-      return false if right.is?(LB[GL]) && !left.is?(LB[SP, BA, HY, HH])
+      return false if right.is?(LB[GL]) && !left.is?(LB[SP, HY, HH])
       return false if right.is?(LB[CL, CP, SY, IS]) || (right.is?(LB[EX]) && !exclamation)
       return false if left.is?(LB[OP]) || @opening_quote
       return false if after_space && (@space_run.open? || @space_run.initial_quote?)
@@ -346,7 +346,7 @@ module UnicodeUtil
       return true if after_space
       return false if quote_joins?(right, after)
       return true if left.is?(LB[CB]) || right.is?(LB[CB])
-      return false if right.is?(LB[BA, HY]) || (right.is?(LB[HH]) && !hyphen)
+      return false if right.is?(LB[HY]) || (right.is?(LB[BA, HH]) && !hyphen)
       return false if (right.is?(LB[NS]) && !nonstarter) || left.is?(LB[BB])
       return false if @hebrew_hyphen && !right.is?(LB[HL])
       !right.is?(LB[IN]) || inseparable
