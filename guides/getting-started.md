@@ -17,6 +17,7 @@ UnicodeUtil.each_grapheme("e\u0301a").map(&.to_s).to_a.size # => 2
 | Find words                                  | [`each_word`](segmentation.md#words)                      |
 | Wrap lines                                  | [`each_line_break`](segmentation.md#line-breaks)          |
 | Measure text in terminal columns            | [`display_width`](display-width.md)                       |
+| Place text on a terminal grid               | [`Cells`](terminal-cells.md)                              |
 | Compare text from different sources         | [`to_nfc`](normalization.md)                              |
 | Classify a character                        | [`properties`](character-properties.md)                   |
 
@@ -64,3 +65,6 @@ UnicodeUtil.to_nfc(broken).to_slice == broken.to_slice # => true
 
 Normalization keeps such bytes as they are, and nothing composes or reorders
 across them.
+
+[`Cells`](terminal-cells.md) is the exception: it counts one U+FFFD per
+ill-formed sequence, as terminals do.
