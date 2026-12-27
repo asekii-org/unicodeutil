@@ -18,12 +18,12 @@ collection of characters or code points.
 
 ## Cells or display width
 
-| | `Cells.of` | [`display_width`](display-width.md) |
-|---|---|---|
-| Width of a cluster | that of its first character, at most 2 | sum of its characters |
-| Ambiguous characters | 1 or 2, by policy | 1 |
-| ANSI escape sequences | no cells | counted as text |
-| Ill-formed UTF-8 | one U+FFFD per ill-formed sequence | one U+FFFD per byte |
+|                       | `Cells.of`                             | [`display_width`](display-width.md) |
+|-----------------------|----------------------------------------|-------------------------------------|
+| Width of a cluster    | that of its first character, at most 2 | sum of its characters               |
+| Ambiguous characters  | 1 or 2, by policy                      | 1                                   |
+| ANSI escape sequences | no cells                               | counted as text                     |
+| Ill-formed UTF-8      | one U+FFFD per ill-formed sequence     | one U+FFFD per byte                 |
 
 A variation selector and a few marks change the width of the cluster they
 join: `"\u{2764}"` takes 1 cell, `"\u{2764}\u{FE0F}"` takes 2.
@@ -48,11 +48,11 @@ elements instead of bytes.
 
 A `Policy` holds the choices terminals differ in. Pass it as the last argument.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `ambiguous` | `1` | cells of an East Asian ambiguous character, 1 or 2 |
-| `graphemes` | `true` | place a grapheme cluster as one unit |
-| `escapes` | `true` | give escape sequences no cells |
+| Option      | Default | Meaning                                            |
+|-------------|---------|----------------------------------------------------|
+| `ambiguous` | `1`     | cells of an East Asian ambiguous character, 1 or 2 |
+| `graphemes` | `true`  | place a grapheme cluster as one unit               |
+| `escapes`   | `true`  | give escape sequences no cells                     |
 
 ```crystal
 Cells.of("±", Cells::Policy.new(ambiguous: 2))                              # => 2

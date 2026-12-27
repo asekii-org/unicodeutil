@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.0] - 2026-12-27
+
+### Added
+
+- add terminal cell widths
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
