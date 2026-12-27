@@ -61,5 +61,6 @@ python3 tools/gen-unicode-tables.py --ucd-dir UCD_DIR
 
 ```sh
 crystal spec
-crystal run --release bench/unicodeutil/unicodeutil_bench.cr
+crystal run --release bench/all.cr                        # every benchmark
+crystal run --release bench/unicodeutil/grapheme_bench.cr # one topic
 ```
