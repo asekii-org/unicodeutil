@@ -73,8 +73,6 @@ module UnicodeUtil
 
       # Returns `true` if two such characters in a row are always separate
       # grapheme clusters.
-      #
-      # :nodoc:
       def plain? : Bool
         @bits.bit(53) == 1
       end
@@ -92,6 +90,33 @@ module UnicodeUtil
       # :nodoc:
       def nfd_inert? : Bool
         @bits.bit(55) == 1
+      end
+
+      # Returns the cell class: 0, 1 or 2 cells, or 3 for East Asian Ambiguous.
+      #
+      # :nodoc:
+      def cell_class : Int32
+        ((@bits >> 56) & 3).to_i32!
+      end
+
+      # Returns `true` if a variation selector can change the character's cells.
+      #
+      # :nodoc:
+      def emoji_base? : Bool
+        @bits.bit(58) == 1
+      end
+
+      # Returns `true` if the character never takes part in text: U+0000, DEL, a
+      # C1 control, a surrogate or a noncharacter.
+      def invalid? : Bool
+        @bits.bit(59) == 1
+      end
+
+      # Returns `true` if the character widens the one-cell cluster it joins.
+      #
+      # :nodoc:
+      def widens? : Bool
+        grapheme_cluster_break.spacing_mark? && (cell_class == 1 || cell_class == 2)
       end
 
       {% for value in values %}
@@ -112,6 +137,13 @@ module UnicodeUtil
     # Returns all table properties of *char*.
     def self.properties(char : Char) : Properties
       Properties.new(Lookup.packed(char.ord.to_u32!))
+    end
+
+    # Returns all table properties of the code point *codepoint*, which may be a
+    # surrogate. A value outside the code space has the properties of U+0000.
+    def self.properties(codepoint : Int32 | UInt32) : Properties
+      value = codepoint.to_u32!
+      Properties.new(Lookup.packed(value > 0x10FFFF ? 0_u32 : value))
     end
 
     {% for value in values %}
