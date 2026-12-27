@@ -12,6 +12,8 @@ module UnicodeUtil
       end
     end
 
+    # Kept out of line so that loops over `packed` stay small.
+    @[NoInline]
     private def self.supplementary(cp : UInt32) : UInt64
       if cp < 0x40000
         rel = cp &- 0x10000
