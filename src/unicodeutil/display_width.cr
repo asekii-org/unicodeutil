@@ -24,88 +24,99 @@ module UnicodeUtil
   end
 
   private module DisplayWidth
-    # Returns the columns of `text[from...to]`.
+    # Returns the columns of `text[from...to]`; both ends must be cluster
+    # boundaries.
     def self.sum(text : String, from : Int32, to : Int32) : Int32
       bytes = text.to_unsafe
-      width = 0
+      total = 0
       position = from
       while position < to
         if bytes[position] < 0x80
-          stop = Text.ascii_end(text, position, to)
-          # The last ASCII character can be the base of a longer cluster.
-          stop &-= 1 if stop < to
-          if stop > position
-            width &+= ascii(bytes + position, stop &- position)
-            position = stop
-            next
-          end
+          position, columns = ascii(bytes, position, to)
+          total &+= columns
+          return total if position >= to
         end
-        position, columns = cluster(text, position, to)
-        width &+= columns
+
+        properties, width = Text.properties(text, position)
+        loop do
+          following = position &+ width
+          return total &+ properties.columns if following >= to
+
+          ahead, ahead_width = Text.properties(text, following)
+          if properties.plain? && ahead.plain?
+            total &+= properties.columns
+          else
+            following, columns, ahead, ahead_width =
+              cluster(text, properties, following, to, ahead, ahead_width)
+            total &+= columns
+            return total if following >= to
+          end
+          position = following
+          break if bytes[position] < 0x80
+
+          properties, width = ahead, ahead_width
+        end
       end
-      width
+      total
     end
 
-    private def self.ascii(bytes : UInt8*, size : Int32) : Int32
-      width = 0
-      size.times do |index|
-        width &+= 1 if bytes[index] &- 0x20 < 0x5F
+    # Returns the end and the columns of the ASCII run that starts at *from*.
+    #
+    # Leaves out the last character if other text follows, because it can be the
+    # base of a longer cluster.
+    private def self.ascii(bytes : UInt8*, from : Int32, to : Int32) : {Int32, Int32}
+      columns = 0
+      while to &- from >= 8
+        word = Text.load(bytes + from)
+        printable = Text.in_range(word, 0x20, 0x7E)
+        high = word & Text::HIGH_BITS
+        unless high == 0
+          kept = (high.trailing_zeros_count.to_i32! >> 3) &- 1
+          return {from, columns} if kept <= 0
+          return {from &+ kept, columns &+ marked(printable & ((1_u64 << (kept &* 8)) &- 1))}
+        end
+        columns &+= marked(printable)
+        from &+= 8
       end
-      width
+      while from < to
+        break if from &+ 1 < to && bytes[from &+ 1] >= 0x80
+        break if bytes[from] >= 0x80
+        columns &+= 1 if bytes[from] &- 0x20 < 0x5F
+        from &+= 1
+      end
+      {from, columns}
     end
 
-    # Returns the end and the columns of the cluster that starts at *from*.
+    # Returns the number of bytes in *mask* that have their high bit set.
+    private def self.marked(mask : UInt64) : Int32
+      (((mask >> 7) &* 0x0101_0101_0101_0101_u64) >> 56).to_i32!
+    end
+
+    # Returns the end and the columns of the cluster of *base*, then the
+    # properties and the width of the character after it. The second character
+    # of the text is the one at *following*, with properties *ahead*.
     #
     # Characters add up, because a spacing vowel sign or a halfwidth voicing
     # mark has its own column. Emoji sequences are drawn as one wide glyph.
-    private def self.cluster(text : String, from : Int32, to : Int32) : {Int32, Int32}
-      reader = Char::Reader.new(text, from)
-      char = reader.current_char
-      base = UnicodeUtil.properties(char)
+    private def self.cluster(text : String, base : Properties, following : Int32, to : Int32,
+                             ahead : Properties, ahead_width : Int32) : {Int32, Int32, Properties, Int32}
       state = GraphemeState.new(base)
-      columns = scalar(char, base)
-      emoji = false
-      second = true
-      while (following = reader.pos &+ reader.current_char_width) < to
-        char = reader.next_char
-        properties = UnicodeUtil.properties(char)
-        break if state.break?(properties)
-
-        columns &+= scalar(char, properties)
-        emoji ||= second && char == EMOJI_PRESENTATION && base.emoji?
-        emoji ||= base.extended_pictographic? &&
-                  (properties.emoji_modifier? || properties.extended_pictographic?)
-        second = false
+      columns = base.columns
+      pictographic = base.extended_pictographic?
+      emoji = base.emoji? && emoji_presentation?(text.to_unsafe + following)
+      until state.break?(ahead)
+        columns &+= ahead.columns
+        emoji ||= pictographic && (ahead.emoji_modifier? || ahead.extended_pictographic?)
+        following &+= ahead_width
+        break if following >= to
+        ahead, ahead_width = Text.properties(text, following)
       end
-      {following, emoji ? 2 : columns}
+      {following, emoji ? 2 : columns, ahead, ahead_width}
     end
 
-    private def self.scalar(char : Char, properties : Properties) : Int32
-      return 1 if char == SOFT_HYPHEN
-
-      unless properties.grapheme_cluster_break.prepend?
-        return 0 if invisible?(properties) || columnless_jamo?(char)
-      end
-      width = properties.east_asian_width
-      width.wide? || width.fullwidth? ? 2 : 1
+    # Returns `true` if U+FE0F is at *bytes*.
+    private def self.emoji_presentation?(bytes : UInt8*) : Bool
+      bytes[0] == 0xEF && bytes[1] == 0xB8 && bytes[2] == 0x8F
     end
-
-    private def self.invisible?(properties : Properties) : Bool
-      category = properties.general_category
-      return true if category.nonspacing_mark? || category.enclosing_mark? || category.format?
-
-      kind = properties.grapheme_cluster_break
-      kind.control? || kind.cr? || kind.lf?
-    end
-
-    # Vowels and trailing consonants are drawn inside the leading consonant, and
-    # the two fillers are not drawn at all.
-    private def self.columnless_jamo?(char : Char) : Bool
-      '\u1160' <= char <= '\u11FF' || '\uD7B0' <= char <= '\uD7FF' ||
-        char == '\u3164' || char == '\uFFA0'
-    end
-
-    SOFT_HYPHEN        = '\u00AD'
-    EMOJI_PRESENTATION = '\uFE0F'
   end
 end

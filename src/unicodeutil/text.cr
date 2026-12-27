@@ -84,7 +84,7 @@ module UnicodeUtil
     HIGH_BITS = 0x8080_8080_8080_8080_u64
 
     # Sets the high bit of every byte whose low seven bits are in *first*..*last*.
-    private def self.in_range(word : UInt64, first : UInt8, last : UInt8) : UInt64
+    def self.in_range(word : UInt64, first : UInt8, last : UInt8) : UInt64
       low = word & ~HIGH_BITS
       ~(low &+ splat(127_u8 &- last)) & (low &+ splat(128_u8 &- first)) & HIGH_BITS
     end
