@@ -187,6 +187,10 @@ private CSS_LINE_BREAKS = [
   {"文€文", Strictness::Loose, WordOption::Normal, true, ["文", "€", "文"]},
   {"文€文", Strictness::Loose, WordOption::Normal, false, ["文", "€文"]},
   {"文‐文", Strictness::Loose, WordOption::Normal, true, ["文", "‐", "文"]},
+  {"文\u{2013}文", Strictness::Strict, WordOption::Normal, true, ["文\u{2013}", "文"]},
+  {"文\u{2013}文", Strictness::Loose, WordOption::Normal, true, ["文", "\u{2013}", "文"]},
+  {"a\u{2013}\u{00A0}b", Strictness::Strict, WordOption::Normal, false, ["a\u{2013}\u{00A0}b"]},
+  {"a\u{2013}\u{00A0}b", Strictness::Loose, WordOption::Normal, false, ["a\u{2013}\u{00A0}b"]},
   {"aa‐", Strictness::Loose, WordOption::Normal, false, ["aa‐"]},
   {"latin", Strictness::Strict, WordOption::BreakAll, false, ["l", "a", "t", "i", "n"]},
   {"日本語", Strictness::Strict, WordOption::KeepAll, false, ["日本語"]},
@@ -237,7 +241,7 @@ private INVALID = {
 
 private CLUSTERS = {
   "👨\u200D👩\u200D👧\u200D👦!", "👋🏽ok", "🇺🇸🇯🇵🇺", "\u1100\u1161\u11A8a", "\uAC01a",
-  "\u0915\u094D\u0937!", "a\r\nb\nc", "a\u00E9", "",
+  "\u0915\u094D\u0937!", "a\u094D\u0937!", "a\u1CF5\u0915\u0915", "a\r\nb\nc", "a\u00E9", "",
 }
 
 private def graphemes(text)
@@ -397,6 +401,9 @@ describe UnicodeUtil do
         UnicodeUtil::Script::TaiYo                   => "Tayo",
         UnicodeUtil::Script::TolongSiki              => "Tols",
         UnicodeUtil::Script::TraditionalHanWithLatin => "Hntl",
+        UnicodeUtil::Script::Jurchen                 => "Jurc",
+        UnicodeUtil::Script::ProtoCuneiform          => "Pcun",
+        UnicodeUtil::Script::Seal                    => "Seal",
       }.each { |script, code| script.iso15924.should eq(code) }
     end
 
@@ -566,6 +573,8 @@ describe UnicodeUtil do
       graphemes("👨\u200D👩\u200D👧\u200D👦!").should eq(["👨\u200D👩\u200D👧\u200D👦", "!"])
       graphemes("🇺🇸🇯🇵🇺").should eq(["🇺🇸", "🇯🇵", "🇺"])
       graphemes("\u0915\u094D\u0937!").should eq(["\u0915\u094D\u0937", "!"])
+      graphemes("a\u094D\u0937!").should eq(["a\u094D\u0937", "!"])
+      graphemes("a\u1CF5\u0915\u0915").should eq(["a", "\u1CF5\u0915", "\u0915"])
     end
 
     it "finds boundaries around any byte offset" do

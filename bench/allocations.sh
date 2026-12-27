@@ -10,8 +10,8 @@ cd "$(dirname "$0")/.."
 
 resolver=lib/allocations_tracer/resolve.rb
 if [ ! -f "$resolver" ]; then
-  echo "allocations_tracer is missing: run 'shards install' first" >&2
-  exit 1
+	echo "allocations_tracer is missing: run 'shards install' first" >&2
+	exit 1
 fi
 
 work=$(mktemp -d)
@@ -19,8 +19,8 @@ trap 'rm -rf "$work"' EXIT
 
 crystal build bench/allocations.cr -o "$work/allocations"
 if ! "$work/allocations" "${1:-}" 2>"$work/all.log"; then
-  grep -vE '^(#|[mar] [0-9])' "$work/all.log" >&2 || true
-  exit 1
+	grep -vE '^(#|[mar] [0-9])' "$work/all.log" >&2 || true
+	exit 1
 fi
 
 # Drops the allocations of the runtime and of the program itself.

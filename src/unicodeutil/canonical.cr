@@ -19,9 +19,14 @@ module UnicodeUtil
     MAX_PENDING      =            8
     INSERTION_CUTOFF =           32
 
+    @[AlwaysInline]
     def self.combining_class(code : UInt32) : UInt8
-      return 0_u8 if code < FIRST_MARK
+      code < FIRST_MARK ? 0_u8 : mark_class(code)
+    end
 
+    # Kept out of line so that loops over `combining_class` stay small.
+    @[NoInline]
+    private def self.mark_class(code : UInt32) : UInt8
       index = Lookup.partition_point(CCC_RANGES) { |entry| (entry & 0x1FFFFF) <= code } &- 1
       return 0_u8 if index < 0
 

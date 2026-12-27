@@ -1,6 +1,6 @@
 # UnicodeUtil
 
-Unicode 17.0.0 character properties, normalization, text segmentation and terminal column widths for Crystal, without dependencies.
+Unicode 18.0.0 character properties, normalization, text segmentation and terminal column widths for Crystal, without dependencies.
 
 ## Installation
 
@@ -49,7 +49,7 @@ Every position is a byte offset. A byte that is not part of valid UTF-8 counts a
 
 ## Data tables
 
-`src/unicodeutil/enums.cr` and `src/unicodeutil/tables.cr` are generated from the Unicode Character Database by `tools/gen-unicode-tables.py`. Do not edit them by hand. To regenerate them, download the [Unicode 17.0.0 data files](https://www.unicode.org/Public/17.0.0/) and run:
+`src/unicodeutil/enums.cr` and `src/unicodeutil/tables.cr` are generated from the Unicode Character Database by `tools/gen-unicode-tables.py`. Do not edit them by hand. To regenerate them, download the [Unicode 18.0.0 data files](https://www.unicode.org/Public/18.0.0/) and run:
 
 ```sh
 python3 tools/gen-unicode-tables.py --ucd-dir UCD_DIR

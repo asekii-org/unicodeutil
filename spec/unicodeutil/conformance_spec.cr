@@ -45,7 +45,7 @@ end
 
 describe UnicodeUtil do
   it "passes GraphemeBreakTest" do
-    assert_break_file("GraphemeBreakTest", 766, leading: true) { |text| UnicodeUtil.each_grapheme_boundary(text).to_a }
+    assert_break_file("GraphemeBreakTest", 853, leading: true) { |text| UnicodeUtil.each_grapheme_boundary(text).to_a }
   end
 
   it "passes WordBreakTest" do
@@ -53,7 +53,7 @@ describe UnicodeUtil do
   end
 
   it "passes LineBreakTest" do
-    assert_break_file("LineBreakTest", 19338, leading: false) { |text| UnicodeUtil.each_line_break(text).to_a }
+    assert_break_file("LineBreakTest", 19346, leading: false) { |text| UnicodeUtil.each_line_break(text).to_a }
   end
 
   it "passes NormalizationTest" do
@@ -74,7 +74,8 @@ describe UnicodeUtil do
                {c4, c5}.all? { |text| UnicodeUtil.to_nfc(text) == c4 && UnicodeUtil.to_nfd(text) == c5 }
       failures << line unless passed
     end
-    lines.should eq(20034)
+    failures.first(5).should be_empty
+    lines.should eq(20171)
 
     (0..Char::MAX_CODEPOINT).each do |codepoint|
       next if 0xD800 <= codepoint <= 0xDFFF || listed.includes?(codepoint)

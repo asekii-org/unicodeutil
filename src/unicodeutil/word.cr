@@ -1,4 +1,22 @@
 module UnicodeUtil
+  # Sets of `WordBreak` classes as bit masks, one bit per class.
+  private module WordSet
+    macro of(*classes)
+      ({% for name, index in classes %}{% if index > 0 %} | {% end %}(1_u32 << WordBreak::{{name.id}}.value){% end %})
+    end
+
+    @[AlwaysInline]
+    def self.includes?(set : UInt32, word_break : WordBreak) : Bool
+      set.unsafe_shr(word_break.value) & 1 != 0
+    end
+
+    # Whether *word_break* attaches to the character before it (WB4).
+    @[AlwaysInline]
+    def self.absorbed?(word_break : WordBreak) : Bool
+      includes?(of(Extend, Format, ZWJ), word_break)
+    end
+  end
+
   # What the word rules carry from the characters already in the segment.
   private enum WordState : UInt8
     Start
@@ -37,27 +55,25 @@ module UnicodeUtil
     end
 
     # Whether a character of class *word_break* joins the segment directly.
+    @[AlwaysInline]
     def joins?(word_break : WordBreak) : Bool
+      WordSet.includes?(joined, word_break)
+    end
+
+    # The classes that join the segment directly.
+    private def joined : UInt32
       case self
       when .letter?, .hebrew_letter?, .numeric?
-        word_break.a_letter? || word_break.hebrew_letter? || word_break.numeric? || word_break.extend_num_let?
+        WordSet.of(ALetter, HebrewLetter, Numeric, ExtendNumLet)
       when .extend_num_let?
-        word_break.a_letter? || word_break.hebrew_letter? || word_break.numeric? ||
-          word_break.extend_num_let? || word_break.katakana?
-      when .katakana?
-        word_break.katakana? || word_break.extend_num_let?
-      when .require_letter?, .hebrew_quote?
-        word_break.a_letter? || word_break.hebrew_letter?
-      when .require_hebrew_letter?
-        word_break.hebrew_letter?
-      when .require_numeric?
-        word_break.numeric?
-      when .regional_half?
-        word_break.regional_indicator?
-      when .space?
-        word_break.w_seg_space?
-      else
-        false
+        WordSet.of(ALetter, HebrewLetter, Numeric, ExtendNumLet, Katakana)
+      when .katakana?                       then WordSet.of(Katakana, ExtendNumLet)
+      when .require_letter?, .hebrew_quote? then WordSet.of(ALetter, HebrewLetter)
+      when .require_hebrew_letter?          then WordSet.of(HebrewLetter)
+      when .require_numeric?                then WordSet.of(Numeric)
+      when .regional_half?                  then WordSet.of(RegionalIndicator)
+      when .space?                          then WordSet.of(WSegSpace)
+      else                                       0_u32
       end
     end
 
@@ -78,13 +94,20 @@ module UnicodeUtil
     def requirement? : Bool
       self >= RequireLetter
     end
+
+    # Whether every ASCII letter, digit and underscore joins the segment.
+    def word? : Bool
+      letter? || numeric? || extend_num_let? || hebrew_letter?
+    end
   end
 
   private struct WordCursor
     def initialize(@text : String)
       @position = CURSOR_START
-      # Class of the character at `@position`, if the previous scan looked it up.
-      @cached = nil.as(WordBreak?)
+      # Properties and width of the character at `@position`, if the previous
+      # scan looked it up; the width is 0 otherwise.
+      @cached = Properties.new(0_u64)
+      @cached_width = 0
     end
 
     def next : Int32?
@@ -98,7 +121,7 @@ module UnicodeUtil
       return advance(scan(position, WordState::Start)) if byte >= 0x80
 
       # The cache belongs to an ASCII character here, which the paths below classify.
-      @cached = nil
+      @cached_width = 0
       if Text.word_byte?(byte)
         finish = Text.word_end(@text, position &+ 1)
         state = tail_state(@text.to_unsafe[finish &- 1])
@@ -136,6 +159,7 @@ module UnicodeUtil
     end
 
     # Whether the ASCII *byte* after a run of word bytes certainly ends the word.
+    # A Hebrew letter needs the full rules, as quotes and colons may follow it.
     private def splits?(state : WordState, byte : UInt8) : Bool
       return false if byte >= 0x80
 
@@ -150,40 +174,49 @@ module UnicodeUtil
     # Applies the rules from *from*, where a character starts, and returns the
     # end of the segment.
     private def scan(from : Int32, state : WordState) : Int32
-      cached = @cached
-      @cached = nil
+      properties = @cached
+      width = @cached_width
+      @cached_width = 0
       size = @text.bytesize
-      reader = Char::Reader.new(@text, from)
+      at = from
       current = WordBreak::Other
-      saved = WordBreak::Other
+      saved = properties
+      saved_width = 0
       saved_at = 0
 
-      while (at = reader.pos.to_i32!) < size
-        pictographic = false
-        if cached
-          current = cached
-          cached = nil
-        else
-          properties = UnicodeUtil.properties(reader.current_char)
-          pictographic = current.zwj? && properties.extended_pictographic?
-          current = properties.word_break
+      while at < size
+        if width == 0
+          byte = @text.to_unsafe[at]
+          if byte < 0x80 && state.word?
+            if Text.word_byte?(byte)
+              at = Text.word_end(@text, at &+ 1)
+              state = tail_state(@text.to_unsafe[at &- 1])
+              current = WordBreak::Other
+              next
+            end
+            return at if !state.hebrew_letter? && splits?(state, byte)
+          end
+          properties, width = Text.properties(@text, at)
         end
+        pictographic = current.zwj? && properties.extended_pictographic?
+        current = properties.word_break
 
-        if !state.start? && (current.extend? || current.format? || current.zwj?) # WB4
+        if !state.start? && WordSet.absorbed?(current) # WB4
           state = WordState::ExtendedSpace if state.space?
         elsif pictographic # WB3c
           break if state.requirement? && !state.joins?(current)
           state = WordState.after(current)
         elsif state.start?
-          following = at &+ reader.current_char_width.to_i32!
-          return following if current.cr? || current.lf? || current.newline?
+          following = at &+ width
+          return following if WordSet.includes?(WordSet.of(CR, LF, Newline), current)
 
           state = WordState.after(current)
           if state.other?
             return following if following == size
-            after = UnicodeUtil.word_break(reader.peek_next_char)
-            unless after.extend? || after.format? || after.zwj?
+            after, after_width = Text.properties(@text, following)
+            unless WordSet.absorbed?(after.word_break)
               @cached = after
+              @cached_width = after_width
               return following
             end
             state = WordState::Extended
@@ -192,22 +225,26 @@ module UnicodeUtil
           state = state.regional_half? ? WordState::RegionalFull : WordState.after(current)
         elsif punctuated = state.punctuated(current)
           unless punctuated.hebrew_quote?
-            saved = current
+            saved = properties
+            saved_width = width
             saved_at = at
           end
           state = punctuated
         elsif state.requirement?
           break
         else
-          @cached = current
+          @cached = properties
+          @cached_width = width
           return at
         end
-        reader.next_char
+        at = at &+ width
+        width = 0
       end
 
       return size unless state.requirement?
 
       @cached = saved
+      @cached_width = saved_width
       saved_at
     end
   end

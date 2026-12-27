@@ -78,11 +78,12 @@ module UnicodeUtil
   private class VerifySink
     # The offset up to which the source is normalized, and from which
     # normalization can restart.
-    getter committed = 0
+    getter committed : Int32
     getter? failed = false
 
-    def initialize(@text : String)
-      @cursor = 0
+    # The source must be normalized up to *committed*.
+    def initialize(@text : String, @committed : Int32)
+      @cursor = @committed
     end
 
     def push(code : UInt32) : Nil
@@ -126,13 +127,6 @@ module UnicodeUtil
         @marks.push(code, combining_class)
         false
       end
-    end
-
-    # Adds an ASCII run that nothing before it can compose with.
-    def push_ascii(bytes : Bytes) : Nil
-      flush
-      @sink.write(bytes[0, bytes.size &- 1])
-      @starter = bytes.unsafe_fetch(bytes.size &- 1).to_u32!
     end
 
     def flush : Nil
@@ -190,8 +184,11 @@ module UnicodeUtil
   def self.to_nfc(text : String) : String
     return text if trivially_composed?(text)
 
-    sink = VerifySink.new(text)
-    compose_into(text, 0, sink)
+    last, finish = inert_run(text, 0, &.nfc_inert?)
+    return text if finish == text.bytesize
+
+    sink = VerifySink.new(text, last)
+    compose_into(text, last, sink)
     return text if sink.unchanged?
 
     String.build(text.bytesize) do |io|
@@ -254,27 +251,58 @@ module UnicodeUtil
     true
   end
 
+  # Returns the offsets of the last character and of the end of the run of
+  # characters from *at* on that are ASCII or for which the block is truthy.
+  # Both are *at* if the run is empty.
+  @[AlwaysInline]
+  private def self.inert_run(text : String, at : Int32, & : Properties -> Bool) : {Int32, Int32}
+    bytes = text.to_unsafe
+    last = at
+    while at < text.bytesize
+      if bytes[at] < 0x80
+        at = Text.ascii_end(text, at)
+        last = at &- 1
+      else
+        properties, width = Text.properties(text, at)
+        break unless yield properties
+
+        last = at
+        at &+= width
+      end
+    end
+    {last, at}
+  end
+
   private def self.compose_into(text : String, at : Int32, sink) : Nil
     composer = Composer.new(sink)
     bytes = text.to_slice
     while at < bytes.size
       return if sink.failed?
 
-      if bytes.unsafe_fetch(at) < 0x80
-        finish = Text.ascii_end(text, at)
-        composer.push_ascii(bytes[at, finish &- at])
-        sink.commit(finish &- 1)
-        at = finish
+      last, finish = inert_run(text, at, &.nfc_inert?)
+      if finish > at
+        # Nothing before the run composes with it, but what follows may compose
+        # with its last character.
+        composer.flush
+        last = finish if finish == bytes.size
+        sink.write(bytes[at, last &- at])
+        sink.commit(last)
+        at = last
+        break if at == bytes.size
+      end
+
+      code, width = Text.decode(text, at)
+      if code < 0x80
+        composer.push(code, 0_u8)
       else
-        code, width = Text.decode(text, at)
         first = true
         Canonical.expand(code) do |part, combining_class|
           begins = composer.push(part, combining_class)
           sink.commit(at) if first && begins
           first = false
         end
-        at &+= width
       end
+      at &+= width
     end
     composer.flush
   end
@@ -290,13 +318,17 @@ module UnicodeUtil
       end
 
       code, width = Text.decode(text, at)
+      at &+= width
+      if Properties.new(Lookup.packed(code)).nfd_inert?
+        last_class = 0_u8
+        next
+      end
       return false if Canonical.decompose(code)
 
       combining_class = Canonical.combining_class(code)
       return false if combining_class != 0 && combining_class < last_class
 
       last_class = combining_class
-      at &+= width
     end
     true
   end
@@ -307,23 +339,24 @@ module UnicodeUtil
     bytes = text.to_slice
     at = 0
     while at < bytes.size
-      if bytes.unsafe_fetch(at) < 0x80
+      _, finish = inert_run(text, at, &.nfd_inert?)
+      if finish > at
         marks.drain { |mark, _| sink.push(mark) }
-        finish = Text.ascii_end(text, at)
         sink.write(bytes[at, finish &- at])
         at = finish
-      else
-        code, width = Text.decode(text, at)
-        Canonical.expand(code) do |part, combining_class|
-          if combining_class == 0
-            marks.drain { |mark, _| sink.push(mark) }
-            sink.push(part)
-          else
-            marks.push(part, combining_class)
-          end
-        end
-        at &+= width
+        next
       end
+
+      code, width = Text.decode(text, at)
+      Canonical.expand(code) do |part, combining_class|
+        if combining_class == 0
+          marks.drain { |mark, _| sink.push(mark) }
+          sink.push(part)
+        else
+          marks.push(part, combining_class)
+        end
+      end
+      at &+= width
     end
     marks.drain { |mark, _| sink.push(mark) }
   end

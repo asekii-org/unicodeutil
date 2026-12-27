@@ -8,14 +8,14 @@ module UnicodeUtil
     end
 
     @pictograph : Pictograph
-    @conjunct : IndicConjunctBreak
+    @linked : Bool
 
     # Starts a cluster at a character with *properties*.
     def initialize(properties : Properties)
       @previous = properties.grapheme_cluster_break
       @odd_indicators = @previous.regional_indicator?
       @pictograph = properties.extended_pictographic? ? Pictograph::Seen : Pictograph::None
-      @conjunct = properties.indic_conjunct_break.consonant? ? IndicConjunctBreak::Consonant : IndicConjunctBreak::None
+      @linked = properties.indic_conjunct_break.linker?
     end
 
     # Returns `true` if the cluster ends before the character with
@@ -36,10 +36,9 @@ module UnicodeUtil
           Pictograph::None
         end
       case properties.indic_conjunct_break
-      in .consonant? then @conjunct = :consonant
-      in .linker?    then @conjunct = :linker unless @conjunct.none?
+      in .linker? then @linked = true
       in .extend?
-      in .none? then @conjunct = :none
+      in .consonant?, .none? then @linked = false
       end
       @previous = following
       false
@@ -57,7 +56,7 @@ module UnicodeUtil
         return true if following.regional_indicator? && @odd_indicators
       end
       return true if following.extend? || following.zwj? || following.spacing_mark?
-      return true if @conjunct.linker? && properties.indic_conjunct_break.consonant?
+      return true if @linked && properties.indic_conjunct_break.consonant?
       @pictograph.seen_zwj? && properties.extended_pictographic?
     end
   end
@@ -65,8 +64,15 @@ module UnicodeUtil
   # Walks the grapheme cluster boundaries of `text[from...to]`; both ends must
   # be boundaries.
   private struct GraphemeCursor
+    # Properties and width of the character at `@position`; the width is 0 if
+    # they are not known yet.
+    @ahead : Properties
+    @ahead_width : Int32
+
     def initialize(@text : String, @from : Int32, @to : Int32)
       @position = CURSOR_START
+      @ahead = Properties.new(0_u64)
+      @ahead_width = 0
     end
 
     def self.new(text : String)
@@ -86,14 +92,28 @@ module UnicodeUtil
       if byte < 0x80
         return advance(following) if following == @to
         second = bytes[following]
-        return advance(Text.crlf?(byte, second) ? following &+ 1 : following) if second < 0x80
+        if second < 0x80
+          @ahead_width = 0
+          return advance(Text.crlf?(byte, second) ? following &+ 1 : following)
+        end
       end
 
-      reader = Char::Reader.new(@text, position)
-      state = GraphemeState.new(UnicodeUtil.properties(reader.current_char))
-      while (following = reader.pos &+ reader.current_char_width) < @to
-        break if state.break?(UnicodeUtil.properties(reader.next_char))
+      properties, width = @ahead, @ahead_width
+      properties, width = Text.properties(@text, position) if width == 0
+      following = position &+ width
+      return advance(following) if following >= @to
+
+      ahead, ahead_width = Text.properties(@text, following)
+      unless properties.plain? && ahead.plain?
+        state = GraphemeState.new(properties)
+        until state.break?(ahead)
+          following &+= ahead_width
+          return advance(following) if following >= @to
+          ahead, ahead_width = Text.properties(@text, following)
+        end
       end
+      @ahead = ahead
+      @ahead_width = ahead_width
       advance(following)
     end
 
@@ -152,9 +172,12 @@ module UnicodeUtil
         end
       when .other?
         case before
-        when .other?, .lv?, .lvt?, .v?, .t? then true
-        when .extend?, .spacing_mark?       then !right.indic_conjunct_break.consonant?
-        else                                     false
+        when .other?
+          # Some linkers have no grapheme break class of their own.
+          !(left.indic_conjunct_break.linker? && right.indic_conjunct_break.consonant?)
+        when .lv?, .lvt?, .v?, .t?    then true
+        when .extend?, .spacing_mark? then !right.indic_conjunct_break.consonant?
+        else                               false
         end
       else
         false
