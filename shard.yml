@@ -1,0 +1,11 @@
+name: unicodeutil
+version: 0.1.0
+
+authors:
+  - shpeckman
+
+description: Unicode 17 character properties, normalization, text segmentation and terminal column widths
+
+license: MIT
+
+crystal: ">= 1.22.3"

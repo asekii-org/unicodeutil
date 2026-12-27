@@ -1,0 +1,59 @@
+# UnicodeUtil
+
+Unicode 17.0.0 character properties, normalization, text segmentation and terminal column widths for Crystal, without dependencies.
+
+## Installation
+
+Add the shard to `shard.yml`:
+
+```yaml
+dependencies:
+  unicodeutil:
+    github: shpeckman/unicodeutil
+```
+
+## Usage
+
+```crystal
+require "unicodeutil"
+
+UnicodeUtil.script('я')     # => UnicodeUtil::Script::Cyrillic
+UnicodeUtil.xid_start?('é') # => true
+UnicodeUtil.emoji?('👍')    # => true
+
+UnicodeUtil.to_nfc("e\u0301")    # => "é"
+UnicodeUtil.to_nfd("é").bytesize # => 3
+
+UnicodeUtil.each_grapheme("🇫🇷é").map(&.to_s).to_a # => ["🇫🇷", "é"]
+UnicodeUtil.each_word("Hi, you").map(&.to_s).to_a # => ["Hi", ",", " ", "you"]
+UnicodeUtil.each_line_break("one two").to_a       # => [0, 4, 7]
+UnicodeUtil.display_width("日本語")               # => 6
+```
+
+- Properties: `properties(char)` looks up all properties once; each one also has a direct form such as `script(char)` or `emoji?(char)`. `script_extensions`, `bidi_mirroring` and `canonical_bracket` cover the remaining data.
+- Normalization: `to_nfc` and `to_nfd` return the same `String` when it is already normalized. Both also append to an `IO`.
+- Segmentation: `each_grapheme`, `each_word` and `each_line_break`, plus `each_grapheme_boundary` and `each_word_boundary`. Each takes a block or returns an `Iterator`.
+- Cursor movement: `previous_grapheme_boundary`, `next_grapheme_boundary`, `floor_grapheme_boundary` and `ceil_grapheme_boundary` work from any byte offset.
+- Line breaks: `strictness`, `word_option` and `ja_zh` follow the CSS `line-break` and `word-break` properties.
+- Display width: terminal columns. Tabs and control characters count 0, and ANSI escape sequences are not stripped.
+
+Every position is a byte offset. A byte that is not part of valid UTF-8 counts as one U+FFFD character of width 1.
+
+More examples: [UnicodeUtil guide](guides/unicodeutil.md).
+
+## Data tables
+
+`src/unicodeutil/enums.cr` and `src/unicodeutil/tables.cr` are generated from the Unicode Character Database by `tools/gen-unicode-tables.py`. Do not edit them by hand. To regenerate them, download the [Unicode 17.0.0 data files](https://www.unicode.org/Public/17.0.0/) and run:
+
+```sh
+python3 tools/gen-unicode-tables.py --ucd-dir UCD_DIR
+```
+
+`--verify` checks the existing files instead of writing them.
+
+## Development
+
+```sh
+crystal spec
+crystal run --release bench/unicodeutil/unicodeutil_bench.cr
+```
