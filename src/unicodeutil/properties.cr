@@ -64,6 +64,36 @@ module UnicodeUtil
       def initialize(@bits : UInt64)
       end
 
+      # Returns the terminal columns of the character on its own.
+      #
+      # :nodoc:
+      def columns : Int32
+        ((@bits >> 51) & 3).to_i32!
+      end
+
+      # Returns `true` if two such characters in a row are always separate
+      # grapheme clusters.
+      #
+      # :nodoc:
+      def plain? : Bool
+        @bits.bit(53) == 1
+      end
+
+      # Returns `true` if the character is a starter that NFC keeps and never
+      # composes with a preceding character.
+      #
+      # :nodoc:
+      def nfc_inert? : Bool
+        @bits.bit(54) == 1
+      end
+
+      # Returns `true` if the character is a starter that NFD keeps.
+      #
+      # :nodoc:
+      def nfd_inert? : Bool
+        @bits.bit(55) == 1
+      end
+
       {% for value in values %}
         # Returns the {{ value[4].id }} property.
         def {{ value[0].id }} : {{ value[1] }}

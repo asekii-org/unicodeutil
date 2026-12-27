@@ -97,13 +97,45 @@ module UnicodeUtil
     INVALID = 0x110000_u32
 
     # Returns the code point at *at* and its width in bytes.
+    #
+    # Each byte is read only after the one before it proved to be part of the
+    # sequence, so the terminating zero byte of *text* stops the reads.
+    @[AlwaysInline]
     def self.decode(text : String, at : Int32) : {UInt32, Int32}
-      reader = Char::Reader.new(text, at)
-      if reader.error
-        {INVALID | text.to_unsafe[at], 1}
-      else
-        {reader.current_char.ord.to_u32!, reader.current_char_width.to_i32!}
+      bytes = text.to_unsafe + at
+      first = bytes[0].to_u32!
+      return {first, 1} if first < 0x80
+
+      if first &- 0xC2 < 0x1E
+        second = bytes[1].to_u32! ^ 0x80
+        return {((first & 0x1F) << 6) | second, 2} if second < 0x40
+      elsif first &- 0xE0 < 0x10
+        second = bytes[1].to_u32! ^ 0x80
+        if second < 0x40
+          third = bytes[2].to_u32! ^ 0x80
+          code = ((first & 0x0F) << 12) | (second << 6) | third
+          return {code, 3} if third < 0x40 && code >= 0x800 && code &- 0xD800 >= 0x800
+        end
+      elsif first &- 0xF0 < 5
+        second = bytes[1].to_u32! ^ 0x80
+        if second < 0x40
+          third = bytes[2].to_u32! ^ 0x80
+          if third < 0x40
+            fourth = bytes[3].to_u32! ^ 0x80
+            code = ((first & 0x07) << 18) | (second << 12) | (third << 6) | fourth
+            return {code, 4} if fourth < 0x40 && code &- 0x10000 < 0x100000
+          end
+        end
       end
+      {INVALID | first, 1}
+    end
+
+    # Returns the properties of the character at *at* and its width in bytes.
+    # Invalid bytes have those of a private-use character.
+    @[AlwaysInline]
+    def self.properties(text : String, at : Int32) : {Properties, Int32}
+      code, width = decode(text, at)
+      {Properties.new(Lookup.packed(code)), width}
     end
 
     # Writes the bytes that decode to *code* and returns their number.

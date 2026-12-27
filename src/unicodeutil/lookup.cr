@@ -1,12 +1,19 @@
 module UnicodeUtil
   private module Lookup
     # Returns the packed properties of *cp*.
+    @[AlwaysInline]
     def self.packed(cp : UInt32) : UInt64
       if cp < 0x80
         ASCII_PROPS.unsafe_fetch(cp)
       elsif cp < 0x10000
         dictionary(BMP_IDX1.unsafe_fetch((cp >> 4) &- 8), cp)
-      elsif cp < 0x40000
+      else
+        supplementary(cp)
+      end
+    end
+
+    private def self.supplementary(cp : UInt32) : UInt64
+      if cp < 0x40000
         rel = cp &- 0x10000
         mid = SUPP_IDX1.unsafe_fetch(rel >> 9).to_u32 &+ ((rel >> 4) & 0x1F)
         dictionary(SUPP_IDX2.unsafe_fetch(mid), cp)
@@ -23,6 +30,7 @@ module UnicodeUtil
       end
     end
 
+    @[AlwaysInline]
     private def self.dictionary(block : UInt16, cp : UInt32) : UInt64
       offset = block.to_u32 &+ (cp & 0xF)
       byte = offset &+ (offset >> 1)
