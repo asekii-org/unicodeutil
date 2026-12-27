@@ -63,4 +63,5 @@ python3 tools/gen-unicode-tables.py --ucd-dir UCD_DIR
 crystal spec
 crystal run --release bench/all.cr                        # every benchmark
 crystal run --release bench/unicodeutil/grapheme_bench.cr # one topic
+bench/allocations.sh nfc                                  # allocations by call site, needs `shards install` and ruby
 ```

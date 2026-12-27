@@ -9,3 +9,8 @@ description: Unicode 17 character properties, normalization, text segmentation a
 license: MIT
 
 crystal: ">= 1.22.3"
+
+development_dependencies:
+  allocations_tracer:
+    github: OrelSokolov/allocations_tracer.cr
+    commit: f4f2188c5c8914846f77a38b85212644b4de5164

@@ -1,5 +1,6 @@
 /docs/
 /lib/
+/shard.lock
 /bin/
 /.shards/
 *.dwarf
