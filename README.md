@@ -9,7 +9,7 @@ Add the shard to `shard.yml`:
 ```yaml
 dependencies:
   unicodeutil:
-    github: shpeckman/unicodeutil
+    github: asekii-org/unicodeutil
 ```
 
 ## Usage
