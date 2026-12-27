@@ -71,4 +71,35 @@ module UnicodeUtil::Cells
     end
     engine.finish(index) { |offset, size, width| yield offset, size, width }
   end
+
+  # Returns the index at which the cluster before *index* starts, 0 when there is none.
+  #
+  # Inside a cluster that is the start of this cluster.
+  #
+  # ```
+  # UnicodeUtil::Cells.cluster_before(['a', 'e', '\u{0301}'], 3) # => 1
+  # ```
+  def self.cluster_before(codepoints : Enumerable(Char) | Enumerable(Int32) | Enumerable(UInt32), index : Int32, policy : Policy = Policy.new) : Int32
+    start = 0
+    each_cluster(codepoints, policy) do |offset, _, _|
+      return start if offset >= index
+      start = offset
+    end
+    start
+  end
+
+  # Returns the index at which the cluster at *index* ends, the number of code points when there is
+  # none.
+  #
+  # ```
+  # UnicodeUtil::Cells.cluster_after(['a', 'e', '\u{0301}'], 1) # => 3
+  # ```
+  def self.cluster_after(codepoints : Enumerable(Char) | Enumerable(Int32) | Enumerable(UInt32), index : Int32, policy : Policy = Policy.new) : Int32
+    stop = 0
+    each_cluster(codepoints, policy) do |offset, size, _|
+      stop = offset + size
+      return stop if stop > index
+    end
+    stop
+  end
 end

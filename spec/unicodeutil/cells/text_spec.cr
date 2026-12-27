@@ -157,5 +157,29 @@ describe "UnicodeUtil::Cells.of(text)" do
     it "treats invalid values as discarded code points" do
       UnicodeUtil::Cells.of([0x61, 0xD800, 0x110000]).should eq(1)
     end
+
+    it "finds the cluster before an index" do
+      line = ['a', 'e', '\u{0301}', '\u{1F469}', '\u{200D}', '\u{1F4BB}']
+      (0..7).map { |i| UnicodeUtil::Cells.cluster_before(line, i) }.should eq([0, 0, 1, 1, 3, 3, 3, 3])
+      UnicodeUtil::Cells.cluster_before([] of Char, 0).should eq(0)
+    end
+
+    it "finds the end of the cluster at an index" do
+      line = ['a', 'e', '\u{0301}', '\u{1F469}', '\u{200D}', '\u{1F4BB}']
+      (0..7).map { |i| UnicodeUtil::Cells.cluster_after(line, i) }.should eq([1, 3, 3, 6, 6, 6, 6, 6])
+      UnicodeUtil::Cells.cluster_after([] of Char, 0).should eq(0)
+    end
+
+    it "pairs regional indicators from the start of the text" do
+      flags = [0x1F1F3, 0x1F1F1, 0x1F1E7, 0x1F1EA]
+      UnicodeUtil::Cells.cluster_before(flags, 4).should eq(2)
+      UnicodeUtil::Cells.cluster_after(flags, 1).should eq(2)
+    end
+
+    it "steps by the clusters of the policy" do
+      line = ['\u{1F469}', '\u{200D}', '\u{1F4BB}']
+      UnicodeUtil::Cells.cluster_before(line, 3, LEGACY).should eq(2)
+      UnicodeUtil::Cells.cluster_after(line, 0, LEGACY).should eq(2)
+    end
   end
 end
