@@ -39,7 +39,13 @@ UnicodeUtil.display_width("日本語")               # => 6
 
 Every position is a byte offset. A byte that is not part of valid UTF-8 counts as one U+FFFD character of width 1.
 
-More examples: [UnicodeUtil guide](guides/unicodeutil.md).
+## Guides
+
+- [Getting started](guides/getting-started.md): byte offsets, blocks and iterators, invalid UTF-8
+- [Text segmentation](guides/segmentation.md): grapheme clusters, cursor movement, words, line breaks
+- [Display width](guides/display-width.md): terminal columns
+- [Normalization](guides/normalization.md): NFC, NFD, composition
+- [Character properties](guides/character-properties.md): categories, scripts, emoji, brackets
 
 ## Data tables
 
