@@ -1,3 +1,9 @@
+---
+title: Text segmentation
+description: Split text into grapheme clusters, words and line break opportunities.
+tags: [segmentation, graphemes, words, line-breaks]
+---
+
 # Text segmentation
 
 `UnicodeUtil` splits text into grapheme clusters, words and line break

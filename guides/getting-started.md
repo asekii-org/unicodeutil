@@ -1,3 +1,9 @@
+---
+title: Getting started
+description: Find the method for a task, and learn how offsets, iterators and invalid UTF-8 work.
+tags: [unicode, offsets, iterators, utf-8]
+---
+
 # Getting started
 
 `UnicodeUtil` provides Unicode 18.0.0 character properties, text
