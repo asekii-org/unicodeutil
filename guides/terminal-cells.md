@@ -1,3 +1,9 @@
+---
+title: Terminal cells
+description: Measure text the way the kitty terminal places it on its grid.
+tags: [terminal, cells, width, kitty]
+---
+
 # Terminal cells
 
 `UnicodeUtil::Cells` measures text the way a terminal places it on its grid,

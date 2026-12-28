@@ -1,3 +1,9 @@
+---
+title: Display width
+description: Count the terminal columns a text takes, and cut it without splitting a character.
+tags: [width, columns, graphemes]
+---
+
 # Display width
 
 `display_width` returns the number of terminal columns a text takes:

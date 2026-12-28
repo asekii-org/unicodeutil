@@ -1,3 +1,9 @@
+---
+title: Normalization
+description: Normalize text before comparing it, so that equal text compares as equal.
+tags: [normalization, nfc, nfd]
+---
+
 # Normalization
 
 The same text can be stored in different ways. Normalize both sides before you

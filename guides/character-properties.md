@@ -1,3 +1,9 @@
+---
+title: Character properties
+description: Look up the Unicode properties of a character, such as its script, width and category.
+tags: [unicode, properties, scripts, emoji]
+---
+
 # Character properties
 
 Each property has its own method. When you need several for one character, call
